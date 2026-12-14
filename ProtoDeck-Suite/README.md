@@ -134,6 +134,17 @@ both sides if you care.
 - Colours: `C_*` in `ui.h`. Name and version: `config.h`.
 - Default presets: `presets.cpp`. New node commands: add a `PL_CMD_*` and handle it in your `ProtoLinkDevice::onCommand`.
 
+## Automatic checks
+
+Every push that touches `ProtoDeck-Suite/` runs `.github/workflows/build.yml` on GitHub Actions. It:
+
+- compiles the ToasterPDP firmware, the deck firmware and the GenericNeoPixelNode example (the `.bin` files are
+  attached to each run as artifacts);
+- runs the host tests in `tests/` (fuel gauge, OCV curves, fan curve, alarm debounce, ProtoLink packets);
+- checks that the three copies of the ProtoLink files are still identical.
+
+Run the host tests locally with `bash ProtoDeck-Suite/tests/run.sh` (needs only g++).
+
 ## Credits & licences
 
 - ProtoESP by **NCPlyn** (GPL-3.0). `ProtoLinkGlue.h` is meant to be built into ProtoESP and is offered under

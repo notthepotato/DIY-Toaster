@@ -1,0 +1,82 @@
+name: Build ProtoDeck suite
+
+# Compiles every firmware in ProtoDeck-Suite and runs the host tests, on every push.
+on:
+  push:
+    paths:
+      - "ProtoDeck-Suite/**"
+      - ".github/workflows/build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  host-tests:
+    name: Host tests + ProtoLink copies in sync
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Battery / fan math and ProtoLink packet tests
+        run: bash ProtoDeck-Suite/tests/run.sh
+      - name: The three ProtoLink copies are identical
+        run: |
+          cd ProtoDeck-Suite
+          for f in protolink.h pl_effects.h; do
+            cmp ProtoLink-Node/src/$f ProtoDeck-Controller/ProtoDeck/$f
+            cmp ProtoLink-Node/src/$f ToasterPDP-Firmware/ToasterPDP/src/protolink/$f
+          done
+          for f in ProtoLinkNode.h ProtoLinkNode.cpp; do
+            cmp ProtoLink-Node/src/$f ToasterPDP-Firmware/ToasterPDP/src/protolink/$f
+          done
+          echo "all copies match"
+
+  firmware:
+    name: build ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ToasterPDP (XIAO ESP32-C6)
+            dir: ProtoDeck-Suite/ToasterPDP-Firmware
+          - name: PROTO//DECK (CrowPanel ESP32-S3)
+            dir: ProtoDeck-Suite/ProtoDeck-Controller
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ matrix.dir }}-${{ hashFiles(format('{0}/platformio.ini', matrix.dir)) }}
+      - run: pip install -U platformio
+      - name: Compile
+        working-directory: ${{ matrix.dir }}
+        run: pio run
+      - name: Firmware size
+        working-directory: ${{ matrix.dir }}
+        run: ls -la .pio/build/*/firmware.bin
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name == 'ToasterPDP (XIAO ESP32-C6)' && 'toasterpdp' || 'protodeck' }}-firmware
+          path: ${{ matrix.dir }}/.pio/build/*/firmware.bin
+
+  node-example:
+    name: build GenericNeoPixelNode example
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -U platformio
+      - name: Compile the example against the ProtoLinkNode library
+        run: |
+          pio ci ProtoDeck-Suite/ProtoLink-Node/examples/GenericNeoPixelNode/GenericNeoPixelNode.ino \
+            --lib ProtoDeck-Suite/ProtoLink-Node \
+            --board esp32dev \
+            --project-option "platform=https://github.com/pioarduino/platform-espressif32/releases/download/55.03.39/platform-espressif32.zip" \
+            --project-option "framework=arduino" \
+            --project-option "lib_deps=adafruit/Adafruit NeoPixel@1.15.5"
