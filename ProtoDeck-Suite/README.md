@@ -149,6 +149,7 @@ Run the host tests locally with `bash ProtoDeck-Suite/tests/run.sh` (needs only 
 
 - ProtoESP by **NCPlyn** (GPL-3.0). `ProtoLinkGlue.h` is meant to be built into ProtoESP and is offered under
   GPL-3.0 to match; keep NCPlyn's credits, and if you sell builds, please donate to the project as the author asks.
-- ProtoDeck controller, ProtoLink node library and ToasterPDP firmware: MIT.
+- ProtoDeck controller, ProtoLink node library and ToasterPDP firmware: MIT, see [LICENSE](../LICENSE) in the repo root.
+- `ProtoLink-Node/ProtoESP-Integration/` (the glue header and patch for ProtoESP): GPL-3.0, see the LICENSE in that folder.
 - [LVGL](https://lvgl.io) (MIT). JetBrains Mono font (SIL OFL 1.1, see `ProtoDeck/FONT_LICENSE_OFL.txt`).
 - Board pin map and helper-MCU commands from Elecrow's official CrowPanel Advance 7.0 examples.

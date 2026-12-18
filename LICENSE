@@ -1,6 +1,6 @@
-MIT License (ProtoDeck controller firmware, the ProtoLinkNode library and the ToasterPDP firmware)
+MIT License
 
-Copyright (c) 2026 ProtoDeck contributors
+Copyright (c) 2026 notthepotato
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -19,9 +19,3 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
-Exceptions:
-- ProtoLink-Node/ProtoESP-Integration/ProtoLinkGlue.h is compiled into ProtoESP
-  (GPL-3.0, by NCPlyn) and is offered under GPL-3.0 to match.
-- ProtoDeck-Controller/ProtoDeck/font_mono_*.c are generated from JetBrains Mono,
-  SIL Open Font License 1.1 (see FONT_LICENSE_OFL.txt).

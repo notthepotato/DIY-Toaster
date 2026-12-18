@@ -1,5 +1,6 @@
 // ============================================================================
 //  ProtoLinkGlue.h  -  ProtoDeck <-> ProtoESP (NCPlyn/ProtogenHelmet-ESP32)
+//  License: GPL-3.0, the same as ProtoESP (see LICENSE in this folder).
 //
 //  #include this ONCE in ProtoESP-Controller/src/main.cpp directly ABOVE
 //  `void loop() {` (it needs the globals declared above that line).
