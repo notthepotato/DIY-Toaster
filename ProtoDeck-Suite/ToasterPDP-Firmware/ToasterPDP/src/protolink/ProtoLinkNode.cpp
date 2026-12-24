@@ -171,6 +171,20 @@ bool ProtoLinkNode::log(const char *fmt, ...) {
   return send(_ctrl, PL_LOG, 0, line, strlen(line) + 1);
 }
 
+// The controller sends a request again when no answer arrives in time: the answer got lost, or the
+// command was slow ("cal zero" takes 2 s). Such a copy has the same sequence number and contents.
+// It gets the old answer again instead of running "next animation" or "cal zero" a second time.
+bool ProtoLinkNode::isRepeat(const uint8_t *mac, const uint8_t *data, int len) const {
+  return plSameRequest(_lastReq, _lastLen, data, len) && !memcmp(mac, _lastMac, 6) && millis() - _lastDone < 2000;
+}
+
+void ProtoLinkNode::remember(const uint8_t *mac, const uint8_t *data, int len) {
+  memcpy(_lastMac, mac, 6);
+  memcpy(_lastReq, data, len);
+  _lastLen = (uint8_t)len;
+  _lastDone = millis();
+}
+
 void ProtoLinkNode::handle(const uint8_t *mac, const uint8_t *data, int len) {
   PlHeader h;
   const uint8_t *p = plParse(data, len, &h);
@@ -209,6 +223,10 @@ void ProtoLinkNode::handle(const uint8_t *mac, const uint8_t *data, int len) {
 
     case PL_CMD: {
       if (!h.len) break;
+      if (isRepeat(mac, data, len)) {
+        send(mac, PL_ACK, h.seq, &_lastAck, sizeof(_lastAck));
+        break;
+      }
       PlAck ack = {};
       ack.cmd = p[0];
       if (p[0] == PL_CMD_REBOOT) {
@@ -221,6 +239,8 @@ void ProtoLinkNode::handle(const uint8_t *mac, const uint8_t *data, int len) {
         ack.status = PL_ERR_UNSUPPORTED;
       }
       ack.msg[sizeof(ack.msg) - 1] = 0;
+      _lastAck = ack;
+      remember(mac, data, len);
       send(mac, PL_ACK, h.seq, &ack, sizeof(ack));
       break;
     }
@@ -228,12 +248,17 @@ void ProtoLinkNode::handle(const uint8_t *mac, const uint8_t *data, int len) {
     case PL_TEXT: {
       static char in[PL_MAX_PAYLOAD + 1];
       static char out[1024];
+      if (isRepeat(mac, data, len)) {  // `out` still holds the answer
+        sendLongText(mac, PL_TEXT, h.seq, out);
+        break;
+      }
       size_t n = h.len;
       memcpy(in, p, n);
       in[n] = 0;
       out[0] = 0;
       if (_dev) _dev->onText(in, out, sizeof(out));
       if (!out[0]) copyStr(out, sizeof(out), "ok");
+      remember(mac, data, len);
       sendLongText(mac, PL_TEXT, h.seq, out);
       break;
     }

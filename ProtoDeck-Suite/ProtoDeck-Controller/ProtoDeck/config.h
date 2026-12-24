@@ -21,7 +21,7 @@
 
 // ---- Identity ---------------------------------------------------------------
 #define DECK_NAME          "PROTO//DECK"
-#define DECK_VERSION       "1.0.0"
+#define DECK_VERSION       "1.1.0"
 
 // ---- ProtoLink radio --------------------------------------------------------
 // Must match PL_NET_ID on your nodes (see protolink.h) - a filter, not crypto.

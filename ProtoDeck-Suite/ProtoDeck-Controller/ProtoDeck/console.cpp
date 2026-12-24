@@ -130,8 +130,14 @@ void printTele(const Peer &p) {
   else snprintf(tc, sizeof(tc), "%.1f C", t.tempC);
   print(CON_TEXT, " bus   %-10s current %-10s power %s", v, i, w);
   print(CON_TEXT, " anim  %-10s fx      %-10s temp  %s", t.anim, plFxName(t.fx), tc);
-  print(CON_TEXT, " bri   visor %3u  ears %3u   fan %3u   mic %3u%%", t.brightVisor, t.brightEars, t.fanDuty,
-        t.micLevel);
+  if (strcmp(p.hello.kind, "power"))
+    print(CON_TEXT, " bri   visor %3u  ears %3u   fan %3u   mic %3u%%", t.brightVisor, t.brightEars, t.fanDuty,
+          t.micLevel);
+  else if (isnan(t.busV))
+    print(CON_TEXT, " bri   status %3u  strip %3u   fan %3u   no battery", t.brightVisor, t.brightEars, t.fanDuty);
+  else  // power nodes send the battery level in the mic field
+    print(CON_TEXT, " bri   status %3u  strip %3u   fan %3u   battery %3u%%", t.brightVisor, t.brightEars, t.fanDuty,
+          t.micLevel);
   uint32_t s = t.uptimeMs / 1000;
   print(CON_DIM, " up    %02lu:%02lu:%02lu   heap %lu KB   rssi %d dBm   rtt %lu ms", (unsigned long)(s / 3600),
         (unsigned long)(s / 60 % 60), (unsigned long)(s % 60), (unsigned long)(t.freeHeap / 1024), p.rssi,

@@ -17,6 +17,7 @@ struct Readings {
   // health
   bool  inNearLimit = false, outNearLimit = false;  // pin >= ADC_LIMIT_MV in the last second
   bool  batteryPresent = false;                      // VIN above 3 V (else: USB-only)
+  bool  inZeroLow = false, outZeroLow = false;       // reads well below zero: "cal zero" is needed
   float inMaxReadableA = 0, outMaxReadableA = 0;     // current at which the pin reaches the limit
   uint32_t blocks = 0;
 };

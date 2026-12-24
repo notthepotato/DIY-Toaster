@@ -114,8 +114,8 @@ void begin() {
   c.caps = PL_CAP_POWER | PL_CAP_FAN | PL_CAP_LEDFX | PL_CAP_TEXT | PL_CAP_TEMP;
   c.ledCount = s.ledCount;
   c.channel = s.channel;
-  c.fwMajor = 1;
-  c.fwMinor = 0;
+  c.fwMajor = PDP_FW_MAJOR;
+  c.fwMinor = PDP_FW_MINOR;
   ProtoLink.begin(c, &device);
 }
 

@@ -743,8 +743,23 @@ void fmtNum(char *b, size_t n, float v, int dec) {
   else snprintf(b, n, "%.*f", dec, v);
 }
 
+// blank the page until the new target answers, so the last node's numbers never stand under its name
+void powerClear() {
+  for (int i = 0; i < 4; i++) {
+    lv_label_set_text(tileVal[i], "--");
+    lv_obj_align_to(tileUnit[i], tileVal[i], LV_ALIGN_OUT_RIGHT_BOTTOM, 6, -4);
+    lv_obj_add_flag(tileEst[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  lv_bar_set_value(micBar, 0, LV_ANIM_OFF);
+  lv_label_set_text(micVal, "--");
+  lv_label_set_text(chartStats, "");
+  lv_label_set_text(pwInfo, "");
+  lv_obj_clean(flagBox);
+  chartReset();
+}
+
 void powerOnTelemetry(Peer *p) {
-  if (chartFor != radio::selected()) chartReset();
+  if (chartFor != radio::selected()) powerClear();
   const PlTelemetry &t = p->tele;
   bool est = t.flags & PL_TF_ESTIMATED;
   char b[16];
@@ -771,7 +786,7 @@ void powerOnTelemetry(Peer *p) {
   for (int i = 0; i < histN; i++) { mx = fmaxf(mx, histI[i]); sum += histI[i]; }
   int top = (int)(ceilf(fmaxf(mx * 1.25f, 200.0f) / 250.0f) * 250.0f);
   lv_chart_set_range(chart, LV_CHART_AXIS_PRIMARY_Y, 0, top);
-  lv_chart_set_next_value(chart, serI, (int32_t)iA);
+  lv_chart_set_next_value(chart, serI, isnan(t.currentmA) ? LV_CHART_POINT_NONE : (int32_t)iA);
   if (!isnan(t.busV) && t.busV > chartVmax * 0.95f) {  // rescale in 6 V steps
     chartVmax = ceilf(t.busV * 1.15f / 6.0f) * 6.0f;
     lv_chart_set_range(chart, LV_CHART_AXIS_SECONDARY_Y, 0, (int32_t)(chartVmax * 100));
@@ -782,12 +797,14 @@ void powerOnTelemetry(Peer *p) {
 
   // power nodes (e.g. the ToasterPDP) report battery % in the micLevel field
   bool isPower = !strcmp(p->hello.kind, "power");
-  uint32_t barCol = !isPower ? C_GREEN : t.micLevel > 50 ? C_GREEN : t.micLevel > 20 ? C_AMBER : C_RED;
+  bool noBat = isPower && isnan(t.busV);  // running from USB: 0 % would look like a flat battery
+  uint32_t barCol = noBat ? C_DIM : !isPower ? C_GREEN : t.micLevel > 50 ? C_GREEN : t.micLevel > 20 ? C_AMBER : C_RED;
   lv_label_set_text(micLbl, isPower ? "BATTERY" : "VOICE");
   lv_obj_set_style_bg_color(micBar, hex(barCol), LV_PART_INDICATOR);
   lv_obj_set_style_text_color(micVal, hex(barCol), 0);
   lv_bar_set_value(micBar, t.micLevel, LV_ANIM_ON);
-  lv_label_set_text_fmt(micVal, "%3u%%", t.micLevel);
+  if (noBat) lv_label_set_text(micVal, "NONE");
+  else lv_label_set_text_fmt(micVal, "%3u%%", t.micLevel);
   uint32_t s = t.uptimeMs / 1000;
   lv_label_set_text_fmt(pwInfo, "UP %02lu:%02lu:%02lu HEAP %luK RSSI %d RTT %lu", (unsigned long)(s / 3600),
                         (unsigned long)(s / 60 % 60), (unsigned long)(s % 60), (unsigned long)(t.freeHeap / 1024),
@@ -802,6 +819,7 @@ void powerOnTelemetry(Peer *p) {
 
 void powerRefresh() {
   Peer *p = radio::selectedPeer();
+  if (chartFor != radio::selected()) powerClear();
   if (!p) { lv_label_set_text(pwSub, "NO TARGET"); return; }
   uint32_t age = p->hasTele ? (millis() - p->teleAt) : 0;
   lv_label_set_text_fmt(pwSub, "%s  //  %s  //  %s", p->hello.name,

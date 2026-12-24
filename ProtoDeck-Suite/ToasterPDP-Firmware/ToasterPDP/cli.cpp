@@ -111,6 +111,14 @@ void showBat(Print &o) {
            c.warnV, c.critV, c.fullV, c.emptyV * s.cells, c.warnV * s.cells, c.critV * s.cells, c.fullV * s.cells);
 }
 
+void zeroHint(Print &o) {
+  const Readings &r = sensors::get();
+  if (r.inZeroLow || r.outZeroLow)
+    o.printf("note: %s below zero - unplug the loads and run 'cal zero'\r\n",
+             r.inZeroLow && r.outZeroLow ? "both current sensors read" : r.inZeroLow ? "the battery-side sensor reads"
+                                                                                     : "the 5 V sensor reads");
+}
+
 void showCal(Print &o) {
   const Settings &s = settings::get();
   const Readings &r = sensors::get();
@@ -119,6 +127,7 @@ void showCal(Print &o) {
            s.inGain, s.inFrontend, r.inMv, r.iin, r.inMaxReadableA);
   o.printf("out: zero %.1f mV  gain %.4f  frontend %.4f  (pin %.0f mV -> %.3f A, readable to %.1f A)\r\n", s.outZeroMv,
            s.outGain, s.outFrontend, r.outMv, r.iout, r.outMaxReadableA);
+  zeroHint(o);
 }
 
 void cmdCal(const std::vector<String> &a, Print &o) {
@@ -170,6 +179,10 @@ void cmdCal(const std::vector<String> &a, Print &o) {
   if (sub == "vin") {
     float raw = vinMv * 0.001f * VIN_DIVIDER;
     if (ref < 3 || raw < 1) { o.print("need a battery connected and a value in volts\r\n"); return; }
+    if (!pdpmath::gainPlausible(ref / raw)) {
+      o.printf("%.2f V is >20%% away from the %.2f V at the pin - check the meter and the wiring\r\n", ref, raw);
+      return;
+    }
     s.vinGain = ref / raw;
     settings::save();
     o.printf("vin gain %.4f saved\r\n", s.vinGain);
@@ -179,7 +192,7 @@ void cmdCal(const std::vector<String> &a, Print &o) {
     float d = mv - zero;
     if (ref < 0.5f || d < 50) { o.print("use a steady load of at least 0.5 A\r\n"); return; }
     float g = d / (ref * ACS_MV_PER_A * fe);
-    if (g < 0.8f || g > 1.2f) { o.printf("gain %.3f is >20%% off - check the load / zero first\r\n", g); return; }
+    if (!pdpmath::gainPlausible(g)) { o.printf("gain %.3f is >20%% off - check the load / zero first\r\n", g); return; }
     (in ? s.inGain : s.outGain) = g;
     settings::save();
     o.printf("%s gain %.4f saved\r\n", in ? "in" : "out", g);
@@ -193,7 +206,12 @@ void cmdBat(const std::vector<String> &a, Print &o) {
   if (a.size() == 1) { showBat(o); return; }
   String sub = a[1];
   sub.toLowerCase();
+  if ((sub == "soc" || sub == "full") && !sensors::get().batteryPresent) {
+    o.print("connect the battery first\r\n");
+    return;
+  }
   if (sub == "soc" && a.size() > 2) {
+    if (!isNum(a[2])) { o.print("bat soc <0-100>\r\n"); return; }
     power::setSoc(a[2].toFloat());
     power::saveSoc();
     o.printf("gauge set to %.0f%%\r\n", power::socPct());
@@ -329,6 +347,7 @@ void status(Print &o) {
            s.strip.fx == PL_FX_ANIM ? "GAUGE" : plFxName(s.strip.fx), s.strip.brightness, leds::estimateStripmA());
   o.printf("ENERGY    %.0f mAh / %.2f Wh used this session\r\n", power::gauge().usedMah, power::gauge().usedWh);
   o.printf("ALARMS    %s\r\n", power::alarmList(power::alarms()).c_str());
+  zeroHint(o);
 }
 
 void exec(const String &raw, Print &o) {
@@ -356,7 +375,7 @@ void exec(const String &raw, Print &o) {
     o.printf("J2 SERIAL JSON stream %s\r\n", s.streamMs ? (String(s.streamMs) + " ms").c_str() : "off");
   } else if (c == "bat" || c == "battery") cmdBat(a, o);
   else if (c == "rint") {
-    if (a.size() > 1) { s.rintMilliOhm = constrain(a[1].toInt(), 0, 5000); settings::save(); }
+    if (a.size() > 1 && isNum(a[1])) { s.rintMilliOhm = constrain(a[1].toInt(), 0, 5000); settings::save(); }
     o.printf("pack resistance %u mOhm\r\n", s.rintMilliOhm);
   } else if (c == "cal") cmdCal(a, o);
   else if (c == "raw") {
@@ -365,6 +384,7 @@ void exec(const String &raw, Print &o) {
   } else if (c == "limit" || c == "limits") {
     if (a.size() > 2) {
       float v = a[2].toFloat();
+      if (!isNum(a[2]) || v <= 0) { o.print("limit in|out|temp <number above 0>\r\n"); return; }
       if (a[1] == "in") s.limInA = v;
       else if (a[1] == "out") s.limOutA = v;
       else if (a[1] == "temp") s.limTempC = v;
@@ -373,7 +393,7 @@ void exec(const String &raw, Print &o) {
     o.printf("warn above: in %.1f A, out %.1f A, chip %.0f C\r\n", s.limInA, s.limOutA, s.limTempC);
   } else if (c == "fan") cmdFan(a, o);
   else if (c == "leds") {
-    if (a.size() > 1) {
+    if (a.size() > 1 && isNum(a[1])) {
       s.ledCount = constrain(a[1].toInt(), 0, LED_MAX_EXTERNAL);
       leds::setCount(s.ledCount);
       settings::save();
@@ -384,7 +404,7 @@ void exec(const String &raw, Print &o) {
     o.print("done\r\n");
   } else if (c == "fx") cmdFx(a, o);
   else if (c == "bri") {
-    if (a.size() > 2) {
+    if (a.size() > 2 && isNum(a[2])) {
       uint8_t v = constrain(a[2].toInt(), 0, 255);
       if (a[1] == "status") s.statusBright = v;
       else s.strip.brightness = v;
@@ -429,6 +449,7 @@ void exec(const String &raw, Print &o) {
     settings::defaults();
     settings::save();
     leds::setCount(settings::get().ledCount);
+    power::reseed();  // the battery type may have changed
     o.print("factory defaults restored (calibration too)\r\n");
   } else if (c == "reboot") {
     power::saveSoc();

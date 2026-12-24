@@ -17,6 +17,17 @@ inline float ampsFromMv(float mv, float zeroMv, float mvPerA, float frontend, fl
   return slope > 1.0f ? (mv - zeroMv) / slope : 0.0f;
 }
 
+// The ACS724-10AU only measures one direction. Its zero follows the 5 V supply (4.7 V from USB
+// reads about 0.08 A low), so a "negative" current is an offset, never charge going back in.
+inline float loadAmps(float amps) { return amps > 0 ? amps : 0.0f; }
+
+// how far below its saved zero a sensor reads, in amps, before "cal zero" is worth suggesting
+constexpr float ZERO_DRIFT_A = 0.15f;
+inline bool zeroDrifted(float rawAmps) { return rawAmps < -ZERO_DRIFT_A; }
+
+// a calibration that moves a reading by more than 20 % is a typo or a wiring fault
+inline bool gainPlausible(float g) { return g >= 0.8f && g <= 1.2f; }
+
 // highest current a sensor can report before its pin reaches limitMv
 inline float ampsAtLimit(float limitMv, float zeroMv, float mvPerA, float frontend, float gain) {
   return ampsFromMv(limitMv, zeroMv, mvPerA, frontend, gain);
@@ -71,15 +82,19 @@ inline float ocvFromLoaded(float v, float amps, float rintOhm) { return v + amps
 
 // --------------------------------------------------------------- fuel gauge
 struct Gauge {
+  static constexpr float EMPTY_HOLD_S = 3.0f;
   float soc = -1;           // %, -1 = not initialised
   float usedMah = 0, usedWh = 0;
   float avgA = 0;           // slow average of battery current (runtime estimate)
   bool  avgSeeded = false;
+  float emptyFor = 0;       // seconds spent below the empty voltage
 
   // Initialise from voltage, optionally re-using a stored value if it still agrees.
   void begin(const Chem &c, uint8_t cells, float vin, float amps, float rintOhm, float storedSoc, float tolerance) {
     float vs = socFromCellV(c, ocvFromLoaded(vin, amps, rintOhm) / cells);
     soc = (storedSoc >= 0 && fabsf(storedSoc - vs) <= tolerance) ? storedSoc : vs;
+    avgSeeded = false;      // the runtime estimate starts over with this battery
+    emptyFor = 0;
   }
 
   // dt in seconds. Coulomb counting + a slow pull toward the voltage estimate.
@@ -96,7 +111,10 @@ struct Gauge {
     float trust = (vs < 15 || vs > 95) ? 1.0f : c.trustVoltage;
     float tau = 1800.0f / (trust > 0.01f ? trust : 0.01f);   // seconds
     soc += (vs - soc) * (dt / tau);
-    if (cellOcv <= c.emptyV && soc > 1) soc = 1;               // hard floor at the empty voltage
+    // Hard floor at the empty voltage, once it has lasted: a load spike, or VIN falling as the
+    // battery is unplugged, also passes through "empty" for a moment.
+    emptyFor = cellOcv <= c.emptyV ? emptyFor + dt : 0;
+    if (emptyFor >= EMPTY_HOLD_S && soc > 1) soc = 1;
     if (soc < 0) soc = 0;
     if (soc > 100) soc = 100;
 

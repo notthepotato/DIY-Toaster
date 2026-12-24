@@ -209,3 +209,8 @@ static inline const uint8_t *plParse(const uint8_t *in, int len, PlHeader *h) {
   if ((int)sizeof(PlHeader) + h->len > len) return nullptr;
   return in + sizeof(PlHeader);
 }
+
+// true when `b` is the same request sent again: same type, sequence number and contents
+static inline bool plSameRequest(const uint8_t *a, int aLen, const uint8_t *b, int bLen) {
+  return aLen >= (int)sizeof(PlHeader) && aLen == bLen && memcmp(a, b, (size_t)aLen) == 0;
+}

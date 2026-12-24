@@ -72,7 +72,10 @@ bool update() {
   r.iin = pdpmath::ampsFromMv(r.inMv, s.inZeroMv, ACS_MV_PER_A, s.inFrontend, s.inGain);
   r.iout = pdpmath::ampsFromMv(r.outMv, s.outZeroMv, ACS_MV_PER_A, s.outFrontend, s.outGain);
   r.batteryPresent = r.vin > 3.0f;
-  if (!r.batteryPresent) r.iin = 0;  // USB-only: the input sensor just reads noise
+  r.inZeroLow = r.batteryPresent && pdpmath::zeroDrifted(r.iin);
+  r.outZeroLow = pdpmath::zeroDrifted(r.iout);
+  r.iin = r.batteryPresent ? pdpmath::loadAmps(r.iin) : 0;  // USB-only: the input sensor just reads noise
+  r.iout = pdpmath::loadAmps(r.iout);
   r.pin = r.vin * r.iin;
   r.pout = VOUT_NOMINAL * r.iout;
 

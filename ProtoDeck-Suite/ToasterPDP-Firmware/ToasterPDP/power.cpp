@@ -95,6 +95,7 @@ void update() {
 
   // (re)initialise the gauge 1.5 s after a battery shows up, once the filters settle
   if (r.batteryPresent && !wasPresent) presentSince = now;
+  if (!r.batteryPresent && wasPresent) saveSoc();  // unplugged with USB still connected: keep the count
   wasPresent = r.batteryPresent;
   if (!r.batteryPresent) {
     g.soc = -1;
@@ -116,9 +117,10 @@ void update() {
   // low/critical: per-cell voltage under load OR gauge %. Low has a wide hysteresis.
   bool low = settled && (cell < c.warnV || (g.soc >= 0 && g.soc <= 20));
   bool lowClear = !settled || (cell > c.warnV + 0.05f && (g.soc < 0 || g.soc >= 25));
-  setAlarm(1, deb[1].state ? !lowClear : low, now, 5000, 10000);
+  // with the battery gone there is nothing left to warn about, so these clear at once
+  setAlarm(1, deb[1].state ? !lowClear : low, now, 5000, bat ? 10000 : 0);
   bool crit = settled && (cell < c.critV || (g.soc >= 0 && g.soc <= 5));
-  setAlarm(2, crit, now, 3000, 15000);
+  setAlarm(2, crit, now, 3000, bat ? 15000 : 0);
   setAlarm(3, settled && cell > c.maxV, now, 3000, 3000);
   setAlarm(4, bat && r.vin < 6.0f, now, 1000, 2000);
   setAlarm(5, r.iin > s.limInA, now, 300, 2000);

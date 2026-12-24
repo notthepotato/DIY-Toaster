@@ -33,8 +33,9 @@ First-time setup (5 minutes, do it once)
    bat lead-acid 12 7000    two 12 V SLA blocks (6 cells each)
    ```
 2. **Zero the current sensors.** Connect the battery, unplug everything from the 5 V and VCC headers, then run `cal zero`. The PDP's own ~70 mA is already accounted for.
-3. **Battery voltage.** Measure the battery with a multimeter and type it in, e.g. `cal vin 24.31`.
+3. **Battery voltage.** Measure the battery with a multimeter and type it in, e.g. `cal vin 24.31`. A value more than 20 % off is refused as a typo.
 4. **Optional current calibration.** Put a known steady load on, measure it with a meter in series, then run `cal out 2.05` (5 V side) and/or `cal in 0.48` (battery side).
+   If a sensor reads well below zero later, `status` and `cal` say so: run `cal zero` again. Small negative readings are normal on USB power and show as 0 A.
 5. After a full charge, run `bat full`.
 
 Everything is saved in flash. `cal` shows the current calibration, and `cal reset` goes back to datasheet values.
@@ -73,7 +74,7 @@ Colours: `#RRGGBB` or `red green blue cyan pink purple white orange yellow`.
 
 Example `status`:
 ```
-ToasterPDP  v1.0.0  up 00:42:10  ESP-NOW ch 1  deck 1s ago
+ToasterPDP  v1.1.0  up 00:42:10  ESP-NOW ch 1  deck 1s ago
 BATTERY    23.84 V  (3.973 V/cell, 6S li-ion)  77%  ~4h05m left
   draw      1.12 A    26.7 W      peak 3.40 A   min 23.10 V
 5V RAIL     4.41 A    22.1 W      peak 6.02 A

@@ -11,7 +11,9 @@
 #pragma once
 #include <Arduino.h>
 
-#define PDP_FW_VERSION   "1.0.0"
+#define PDP_FW_VERSION   "1.1.0"
+#define PDP_FW_MAJOR     1            // what the ProtoDeck shows; keep in step with the line above
+#define PDP_FW_MINOR     1
 #define PDP_DEFAULT_NAME "ToasterPDP"     // shown on the ProtoDeck (max 19 chars)
 
 // ---- XIAO ESP32-C6 pins (schematic net -> XIAO pin -> GPIO) ----------------

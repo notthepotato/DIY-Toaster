@@ -28,6 +28,11 @@ static void sensorMath() {
   NEAR(ampsFromMv(2500, 500, 400, 1.0f, 1.0f), 5.0, 1e-4);         // 2 V above zero = 5 A
   NEAR(ampsFromMv(500 * 0.6667f + 400 * 0.6667f, 500 * 0.6667f, 400, 0.6667f, 1.0f), 1.0, 1e-3);  // with a divider
   CHECK(ampsFromMv(1000, 500, 0, 1.0f, 1.0f) == 0.0f);             // a zero slope never divides by zero
+  float usb = ampsFromMv(470, 500, 400, 1.0f, 1.0f);                // 4.7 V supply moves the zero to 470 mV
+  CHECK(usb < 0 && loadAmps(usb) == 0.0f && !zeroDrifted(usb));    // shown as 0 A, and normal
+  CHECK(zeroDrifted(ampsFromMv(400, 500, 400, 1.0f, 1.0f)));       // 0.25 A low: worth a "cal zero"
+  CHECK(loadAmps(2.5f) == 2.5f);
+  CHECK(gainPlausible(1.03f) && !gainPlausible(1.5f) && !gainPlausible(0.1f));
   NEAR(ampsAtLimit(3100, 500, 400, 1.0f, 1.0f), 6.5, 1e-4);        // direct-wired sensor saturates near 6.5 A
 }
 
@@ -70,8 +75,27 @@ static void gauge() {
 
   Gauge empty;
   empty.begin(li, 6, 6 * 3.6f, 0, 0.15f, -1, 15);
-  empty.update(li, 6, 6000, 6 * 2.95f, 0.5f, 0.0f, 1.0f);           // under the empty voltage
+  empty.update(li, 6, 6000, 6 * 2.95f, 0.5f, 0.0f, 1.0f);           // a one-second dip isn't an empty battery
+  CHECK(empty.soc > 10.0f);
+  empty.update(li, 6, 6000, 6 * 3.6f, 0.5f, 0.0f, 1.0f);            // recovered: the timer starts over
+  for (int i = 0; i < 2; i++) empty.update(li, 6, 6000, 6 * 2.95f, 0.5f, 0.0f, 1.0f);
+  CHECK(empty.soc > 10.0f);
+  empty.update(li, 6, 6000, 6 * 2.95f, 0.5f, 0.0f, 1.0f);           // three seconds under the empty voltage
   CHECK(empty.soc <= 1.0f);
+
+  // unplugged at 70 %: VIN passes through "empty" on its way down, and the count to save survives
+  Gauge pulled;
+  pulled.begin(li, 6, 6 * 3.9f, 0, 0.15f, 70, 15);
+  for (float v = 6 * 3.9f; v > 3.0f; v *= 0.96f) pulled.update(li, 6, 6000, v, 0, 0.15f, 0.01f);
+  NEAR(pulled.soc, 70, 0.5);
+
+  // swapping the battery restarts the runtime average instead of mixing in the old one
+  Gauge swapped;
+  swapped.begin(li, 6, 6 * 3.9f, 0, 0.15f, -1, 15);
+  swapped.update(li, 6, 6000, 6 * 3.9f, 5.0f, 0.15f, 0.01f);
+  swapped.begin(li, 6, 6 * 3.9f, 0, 0.15f, -1, 15);
+  swapped.update(li, 6, 6000, 6 * 3.9f, 1.0f, 0.15f, 0.01f);
+  NEAR(swapped.avgA, 1.0, 1e-3);
   Gauge idle;
   idle.begin(li, 6, 6 * 3.9f, 0, 0.15f, -1, 15);
   idle.update(li, 6, 6000, 6 * 3.9f, 0.01f, 0.15f, 1.0f);
@@ -107,6 +131,12 @@ static void protolink() {
   const uint8_t *p = plParse(buf, (int)n, &h);
   CHECK(p && h.type == PL_TEXT && h.seq == 7 && h.len == sizeof(msg) && std::strcmp((const char *)p, msg) == 0);
   CHECK(plParse(buf, (int)n - 1, &h) == nullptr);                  // truncated
+  uint8_t again[PL_MAX_PACKET];
+  size_t m = plBuild(again, PL_TEXT, 7, msg, sizeof(msg));
+  CHECK(plSameRequest(buf, (int)n, again, (int)m));                // a retry is recognised
+  m = plBuild(again, PL_TEXT, 8, msg, sizeof(msg));
+  CHECK(!plSameRequest(buf, (int)n, again, (int)m));               // the same words typed again are a new request
+  CHECK(!plSameRequest(buf, 0, again, 0));                         // nothing remembered yet
   buf[0] ^= 0xFF;
   CHECK(plParse(buf, (int)n, &h) == nullptr);                      // wrong magic
   buf[0] ^= 0xFF;

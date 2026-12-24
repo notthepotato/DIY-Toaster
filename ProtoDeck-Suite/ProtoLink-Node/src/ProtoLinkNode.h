@@ -53,6 +53,8 @@ class ProtoLinkNode {
   void handle(const uint8_t *mac, const uint8_t *data, int len);
   bool send(const uint8_t *mac, uint8_t type, uint8_t seq, const void *payload, size_t len);
   bool ensurePeer(const uint8_t *mac);
+  bool isRepeat(const uint8_t *mac, const uint8_t *data, int len) const;
+  void remember(const uint8_t *mac, const uint8_t *data, int len);
   void sendHello(const uint8_t *mac, uint8_t seq);
   void sendAnims(const uint8_t *mac, uint8_t seq);
   void sendLongText(const uint8_t *mac, uint8_t type, uint8_t seq, const char *text);
@@ -65,6 +67,13 @@ class ProtoLinkNode {
   int      _ifidx = 0;
   uint32_t _lastContact = 0;
   uint32_t _rebootAt = 0;
+
+  // last command / text request and its answer, see isRepeat()
+  uint8_t  _lastMac[6] = {0};
+  uint8_t  _lastReq[PL_MAX_PACKET] = {0};
+  uint8_t  _lastLen = 0;
+  uint32_t _lastDone = 0;
+  PlAck    _lastAck = {};
 };
 
 extern ProtoLinkNode ProtoLink;
